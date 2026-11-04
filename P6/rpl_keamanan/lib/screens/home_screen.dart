@@ -178,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Expanded(
                               child: Text(
                                 _hasToken
-                                    ? 'Token tersimpan: ${_savedToken!.substring(0, 10)}...'
+                                    ? 'Token tersimpan: ${_savedToken!.substring(0, _savedToken!.length >= 10 ? 10 : _savedToken!.length)}...'
                                     : 'Belum ada token tersimpan',
 
                                 style: TextStyle(
