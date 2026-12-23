@@ -1,125 +1,33 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../models/foto_dokumentasi.dart';
-import '../providers/dokumentasi_provider.dart';
+import '../utils/format_ukuran.dart';
 
-/// Layar detail satu foto dokumentasi.
-class DetailFotoScreen extends StatefulWidget {
+class DetailFotoScreen extends StatelessWidget {
+  final FotoDokumentasi foto;
+  final String pathFoto;
   const DetailFotoScreen({
     super.key,
     required this.foto,
     required this.pathFoto,
   });
-  final FotoDokumentasi foto;
-  final String pathFoto;
-  @override
-  State<DetailFotoScreen> createState() => _DetailFotoScreenState();
-}
-
-class _DetailFotoScreenState extends State<DetailFotoScreen> {
-  final TransformationController _controller = TransformationController();
-  bool _sudahDiperbesar = false;
-  bool _watermarkVisible = true;
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _alihZoom() {
-    setState(() {
-      _sudahDiperbesar = !_sudahDiperbesar;
-      _controller.value = _sudahDiperbesar
-          ? Matrix4.identity().scaledByDouble(2.5, 2.5, 2.5, 1)
-          : Matrix4.identity();
-    });
-  }
-
-  String _formatWaktu(DateTime waktu) {
-    String dua(int nilai) => nilai.toString().padLeft(2, '0');
-    return '${dua(waktu.day)}-${dua(waktu.month)}-${waktu.year} '
-        '${dua(waktu.hour)}:${dua(waktu.minute)}';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final foto = context.select<DokumentasiProvider, FotoDokumentasi>(
-      (provider) => provider.daftarFoto.firstWhere(
-        (item) => item.id == widget.foto.id,
-        orElse: () => widget.foto,
-      ),
-    );
+    final berkas = File(pathFoto);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(foto.judul),
-        backgroundColor: Colors.deepPurple,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: _watermarkVisible
-                ? 'Sembunyikan watermark'
-                : 'Tampilkan watermark',
-            onPressed: () {
-              setState(() {
-                _watermarkVisible = !_watermarkVisible;
-              });
-            },
-            icon: Icon(
-              _watermarkVisible
-                  ? Icons.closed_caption
-                  : Icons.closed_caption_off,
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(foto.judul)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: GestureDetector(
-              onDoubleTap: _alihZoom,
-              child: InteractiveViewer(
-                transformationController: _controller,
-                minScale: 1,
-                maxScale: 4,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.file(
-                      File(foto.pathFoto),
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) {
-                        return const Center(
-                          child: Icon(Icons.broken_image, size: 64),
-                        );
-                      },
-                    ),
-                    if (_watermarkVisible)
-                      Positioned(
-                        left: 16,
-                        bottom: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          color: Colors.black54,
-                          child: DefaultTextStyle(
-                            style: const TextStyle(color: Colors.white),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(foto.judul),
-                                Text(_formatWaktu(foto.waktuAmbil)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+            child: InteractiveViewer(
+              child: Image.file(
+                berkas,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => const Center(
+                  child: Text('Berkas foto tidak ditemukan di penyimpanan.'),
                 ),
               ),
             ),
@@ -129,16 +37,12 @@ class _DetailFotoScreenState extends State<DetailFotoScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (foto.keterangan.isNotEmpty) Text(foto.keterangan),
+                Text('Diambil: ${formatTanggal(foto.waktuAmbil)}'),
+                const SizedBox(height: 8),
                 Text(
-                  foto.judul,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text('Diambil pada ${_formatWaktu(foto.waktuAmbil)}'),
-                const SizedBox(height: 4),
-                const Text(
-                  'Cubit (pinch) atau ketuk dua kali untuk '
-                  'memperbesar foto.',
+                  'Path: $pathFoto',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),

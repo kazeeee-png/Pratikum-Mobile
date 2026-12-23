@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -7,165 +9,172 @@ import 'package:dokumentasi_lapangan/models/foto_dokumentasi.dart';
 import 'package:dokumentasi_lapangan/providers/dokumentasi_provider.dart';
 import 'package:dokumentasi_lapangan/screens/detail_foto_screen.dart';
 import 'package:dokumentasi_lapangan/screens/galeri_screen.dart';
+import 'package:dokumentasi_lapangan/services/penyimpanan_service.dart';
+import 'package:dokumentasi_lapangan/utils/format_ukuran.dart';
+
+/// PenyimpananService palsu untuk pengujian unit/widget tanpa platform channel.
+class _FakePenyimpananService extends PenyimpananService {
+  _FakePenyimpananService(this._dir);
+
+  final Directory _dir;
+
+  @override
+  Future<Directory> direktoriPermanen() async {
+    if (!await _dir.exists()) {
+      await _dir.create(recursive: true);
+    }
+    return _dir;
+  }
+}
+
+/// PenyimpananService in-memory untuk widget test tanpa I/O nyata di fake async.
+class _InMemoryPenyimpananService extends PenyimpananService {
+  @override
+  Future<List<FotoDokumentasi>> bacaCatatanJson() async => [];
+
+  @override
+  Future<void> simpanCatatanJson(List<FotoDokumentasi> daftar) async {}
+}
 
 void main() {
-  testWidgets('menampilkan galeri kosong', (WidgetTester tester) async {
-    await tester.pumpWidget(const MyApp());
+  testWidgets('menampilkan galeri kosong pada DokumentasiLapanganApp', (
+    WidgetTester tester,
+  ) async {
+    final provider = DokumentasiProvider(
+      penyimpananService: _InMemoryPenyimpananService(),
+    );
+    await provider.muatDariPenyimpanan();
+    addTearDown(provider.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: const MaterialApp(home: GaleriScreen()),
+      ),
+    );
 
     expect(find.text('Dokumentasi Lapangan'), findsOneWidget);
-    expect(find.text('Belum ada foto dokumentasi'), findsOneWidget);
+    expect(
+      find.text('Belum ada foto. Ambil foto pertama Anda.'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Daftar Berkas'), findsOneWidget);
+    expect(find.byTooltip('Pilih dari Galeri'), findsOneWidget);
+    expect(find.byTooltip('Ambil Foto'), findsOneWidget);
   });
 
-  test('mengubah judul dan menghapus beberapa foto', () {
-    final provider = DokumentasiProvider();
-    final fotoPertama = FotoDokumentasi(
-      id: '1',
-      pathFoto: 'foto-1.jpg',
-      judul: 'Judul awal',
-      waktuAmbil: DateTime(2026, 12, 16),
-    );
-    final fotoKedua = FotoDokumentasi(
-      id: '2',
-      pathFoto: 'foto-2.jpg',
-      judul: 'Foto kedua',
-      waktuAmbil: DateTime(2026, 12, 17),
-    );
-    provider
-      ..tambahFoto(fotoPertama)
-      ..tambahFoto(fotoKedua);
-
-    provider.ubahJudul('1', 'Judul baru');
-    expect(provider.daftarFoto.last.judul, 'Judul baru');
-
-    provider.hapusBanyak({'1', '2'});
-    expect(provider.daftarFoto, isEmpty);
-    provider.dispose();
+  test('DokumentasiLapanganApp dapat dibangun', () {
+    expect(const DokumentasiLapanganApp(), isA<StatelessWidget>());
   });
 
-  testWidgets('long press memilih foto dan membuka menu ubah judul', (
+  test('model FotoDokumentasi mendukung pathTampil, copyWith, dan JSON', () {
+    final waktu = DateTime(2026, 12, 24, 10, 30);
+    final foto = FotoDokumentasi(
+      id: '100',
+      pathFoto: '/cache/foto.jpg',
+      judul: 'Survey Awal',
+      keterangan: 'Catatan awal',
+      waktuAmbil: waktu,
+    );
+
+    expect(foto.pathTampil, '/cache/foto.jpg');
+
+    final diperbarui = foto.copyWith(
+      pathPermanen: '/docs/dokumentasi_lapangan/foto_100.jpg',
+      keterangan: 'Catatan baru',
+    );
+    expect(diperbarui.pathTampil, '/docs/dokumentasi_lapangan/foto_100.jpg');
+    expect(diperbarui.keterangan, 'Catatan baru');
+
+    final json = diperbarui.toJson();
+    final hasil = FotoDokumentasi.fromJson(json);
+    expect(hasil.id, diperbarui.id);
+    expect(hasil.pathFoto, diperbarui.pathFoto);
+    expect(hasil.pathPermanen, diperbarui.pathPermanen);
+    expect(hasil.judul, diperbarui.judul);
+    expect(hasil.keterangan, diperbarui.keterangan);
+    expect(hasil.waktuAmbil, diperbarui.waktuAmbil);
+  });
+
+  test('util formatUkuran, formatTanggal, dan namaBerkas bekerja benar', () {
+    expect(formatUkuran(512), '512 B');
+    expect(formatUkuran(2048), '2.0 KB');
+    expect(formatUkuran(2 * 1024 * 1024), '2.00 MB');
+    expect(formatTanggal(DateTime(2026, 12, 5, 8, 9)), '05/12/2026 08:09');
+    expect(namaBerkas('/a/b/foto_1.jpg'), 'foto_1.jpg');
+  });
+
+  test(
+    'provider menyimpan foto permanen, memperbarui keterangan, memuat ulang, dan menghapus',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('dl_prov_test_');
+      final cacheDir = await Directory.systemTemp.createTemp('dl_cache_test_');
+      addTearDown(() async {
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        if (await cacheDir.exists()) await cacheDir.delete(recursive: true);
+      });
+
+      final sumber = File('${cacheDir.path}/sample.jpg');
+      await sumber.writeAsBytes(List<int>.filled(128, 42));
+
+      final service = _FakePenyimpananService(tempDir);
+      final provider = DokumentasiProvider(penyimpananService: service);
+      addTearDown(provider.dispose);
+
+      final berhasil = await provider.tambahFotoDariCache(
+        sumber.path,
+        judul: 'Foto Uji',
+        keterangan: 'Lokasi A',
+      );
+      expect(berhasil, isTrue);
+      expect(provider.daftarFoto.length, 1);
+
+      final foto = provider.daftarFoto.single;
+      expect(foto.pathPermanen, isNotNull);
+      expect(await File(foto.pathPermanen!).exists(), isTrue);
+
+      await provider.perbaruiKeterangan(foto.id, 'Lokasi B');
+      expect(provider.daftarFoto.single.keterangan, 'Lokasi B');
+
+      // Muat ulang dari JSON
+      final providerBaru = DokumentasiProvider(penyimpananService: service);
+      addTearDown(providerBaru.dispose);
+      await providerBaru.muatDariPenyimpanan();
+      expect(providerBaru.daftarFoto.length, 1);
+      expect(providerBaru.daftarFoto.single.keterangan, 'Lokasi B');
+
+      // Hapus berkas beserta metadata
+      await providerBaru.hapusFoto(foto.id);
+      expect(providerBaru.daftarFoto, isEmpty);
+      expect(await File(foto.pathPermanen!).exists(), isFalse);
+    },
+  );
+
+  testWidgets('DetailFotoScreen menampilkan judul, keterangan, dan path', (
     tester,
   ) async {
-    final provider = DokumentasiProvider()
-      ..tambahFoto(
-        FotoDokumentasi(
-          id: '1',
-          pathFoto: 'foto.jpg',
-          judul: 'Judul awal',
-          waktuAmbil: DateTime(2026, 12, 16),
-        ),
-      );
-    addTearDown(provider.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: provider,
-        child: const MaterialApp(home: GaleriScreen()),
-      ),
-    );
-    await tester.longPress(find.text('Judul awal'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 dipilih'), findsOneWidget);
-    expect(find.text('Ubah Judul'), findsOneWidget);
-
-    await tester.tap(find.text('Ubah Judul'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-      'Judul baru',
-    );
-    await tester.tap(find.text('Simpan'));
-    await tester.pumpAndSettle();
-
-    expect(provider.daftarFoto.single.judul, 'Judul baru');
-    expect(find.text('Judul baru'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Hapus pilihan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
-    await tester.pumpAndSettle();
-    expect(provider.daftarFoto, isEmpty);
-    expect(find.text('Belum ada foto dokumentasi'), findsOneWidget);
-  });
-
-  testWidgets('pencarian dan pengurutan mengubah hasil galeri', (tester) async {
-    final provider = DokumentasiProvider()
-      ..tambahFoto(
-        FotoDokumentasi(
-          id: 'alpha',
-          pathFoto: 'alpha.jpg',
-          judul: 'Alpha',
-          waktuAmbil: DateTime(2026, 12, 16),
-        ),
-      )
-      ..tambahFoto(
-        FotoDokumentasi(
-          id: 'zulu',
-          pathFoto: 'zulu.jpg',
-          judul: 'Zulu',
-          waktuAmbil: DateTime(2026, 12, 17),
-        ),
-      );
-    addTearDown(provider.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: provider,
-        child: const MaterialApp(home: GaleriScreen()),
-      ),
-    );
-    expect(
-      tester.getTopLeft(find.text('Zulu')).dx,
-      lessThan(tester.getTopLeft(find.text('Alpha')).dx),
-    );
-
-    await tester.tap(find.text('Terbaru'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Judul A–Z'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(find.text('Alpha')).dx,
-      lessThan(tester.getTopLeft(find.text('Zulu')).dx),
-    );
-
-    await tester.enterText(find.byType(TextField), 'Zulu');
-    await tester.pumpAndSettle();
-    expect(find.text('Zulu'), findsNWidgets(2));
-    expect(find.text('Alpha'), findsNothing);
-  });
-
-  testWidgets('watermark detail dapat disembunyikan dan ditampilkan', (
-    tester,
-  ) async {
-    final provider = DokumentasiProvider();
     final foto = FotoDokumentasi(
       id: '1',
-      pathFoto: 'foto.jpg',
-      judul: 'Foto detail',
-      waktuAmbil: DateTime(2026, 12, 16, 10, 30),
+      pathFoto: '/cache/foto.jpg',
+      pathPermanen: '/docs/dokumentasi_lapangan/foto_1.jpg',
+      judul: 'Foto Detail',
+      keterangan: 'Keterangan detail',
+      waktuAmbil: DateTime(2026, 12, 24, 9, 15),
     );
-    provider.tambahFoto(foto);
-    addTearDown(provider.dispose);
 
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: provider,
-        child: MaterialApp(
-          home: DetailFotoScreen(foto: foto, pathFoto: foto.pathFoto),
-        ),
+      MaterialApp(
+        home: DetailFotoScreen(foto: foto, pathFoto: foto.pathTampil),
       ),
     );
-    await tester.pumpAndSettle();
 
-    expect(find.text('16-12-2026 10:30'), findsOneWidget);
-    await tester.tap(find.byTooltip('Sembunyikan watermark'));
-    await tester.pumpAndSettle();
-    expect(find.text('16-12-2026 10:30'), findsNothing);
-    await tester.tap(find.byTooltip('Tampilkan watermark'));
-    await tester.pumpAndSettle();
-    expect(find.text('16-12-2026 10:30'), findsOneWidget);
+    expect(find.text('Foto Detail'), findsOneWidget);
+    expect(find.text('Keterangan detail'), findsOneWidget);
+    expect(find.text('Diambil: 24/12/2026 09:15'), findsOneWidget);
+    expect(
+      find.text('Path: /docs/dokumentasi_lapangan/foto_1.jpg'),
+      findsOneWidget,
+    );
+    expect(find.byType(InteractiveViewer), findsOneWidget);
   });
 }

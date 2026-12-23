@@ -4,7 +4,6 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/foto_dokumentasi.dart';
 import '../providers/dokumentasi_provider.dart';
 import '../utils/izin_perangkat.dart';
 
@@ -91,9 +90,18 @@ class _KameraPreviewScreenState extends State<KameraPreviewScreen> {
     try {
       final hasil = await controller.takePicture();
       if (!mounted) return;
-      context.read<DokumentasiProvider>().tambahFoto(
-        FotoDokumentasi.dariPath(hasil.path),
-      );
+      final provider = context.read<DokumentasiProvider>();
+      final berhasil = await provider.tambahFotoDariCache(hasil.path);
+      if (!mounted) return;
+      if (!berhasil) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(provider.pesanError ?? 'Gagal menyimpan foto.'),
+          ),
+        );
+        setState(() => _mengambilFoto = false);
+        return;
+      }
       Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
