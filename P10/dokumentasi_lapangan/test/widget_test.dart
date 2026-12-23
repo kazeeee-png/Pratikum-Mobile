@@ -260,4 +260,63 @@ void main() {
       expect(find.text('Tidak ada berkas yang cocok.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'DaftarBerkasScreen mengurutkan berkas berdasarkan ukuran tanpa memuat ulang',
+    (tester) async {
+      final tempDir = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('dl_sort_test_'),
+      );
+      final dirPath = tempDir!.path.replaceAll('\\', '/');
+      final kecil = File('$dirPath/kecil.jpg');
+      final besar = File('$dirPath/besar.jpg');
+      await tester.runAsync(() async {
+        await kecil.writeAsBytes(List<int>.filled(10, 1));
+        await besar.writeAsBytes(List<int>.filled(500, 2));
+      });
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        });
+      });
+
+      final provider = DokumentasiProvider(
+        penyimpananService: _InMemoryPenyimpananService(
+          berkasList: [kecil, besar],
+        ),
+      );
+      addTearDown(provider.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(home: DaftarBerkasScreen()),
+        ),
+      );
+      for (var i = 0; i < 20 && find.text('kecil.jpg').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
+
+      await tester.tap(find.byTooltip('Urutkan berkas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ukuran terbesar'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('besar.jpg')).dy,
+        lessThan(tester.getTopLeft(find.text('kecil.jpg')).dy),
+      );
+
+      await tester.tap(find.byTooltip('Urutkan berkas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ukuran terkecil'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('kecil.jpg')).dy,
+        lessThan(tester.getTopLeft(find.text('besar.jpg')).dy),
+      );
+    },
+  );
 }

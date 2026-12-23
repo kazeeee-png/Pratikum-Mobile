@@ -13,10 +13,18 @@ class DaftarBerkasScreen extends StatefulWidget {
   State<DaftarBerkasScreen> createState() => _DaftarBerkasScreenState();
 }
 
+enum _UrutanBerkas {
+  tanggalTerbaru,
+  tanggalTerlama,
+  ukuranTerbesar,
+  ukuranTerkecil,
+}
+
 class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
   late Future<List<(File, int, DateTime)>> _berkasFuture;
   final TextEditingController _pencarianController = TextEditingController();
   String _kataKunci = '';
+  _UrutanBerkas _urutan = _UrutanBerkas.tanggalTerbaru;
 
   @override
   void initState() {
@@ -52,6 +60,23 @@ class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
     return p.endsWith('.jpg') || p.endsWith('.jpeg') || p.endsWith('.png');
   }
 
+  List<(File, int, DateTime)> _urutkanBerkas(
+    List<(File, int, DateTime)> sumber,
+  ) {
+    final salinan = List<(File, int, DateTime)>.from(sumber);
+    switch (_urutan) {
+      case _UrutanBerkas.tanggalTerbaru:
+        salinan.sort((a, b) => b.$3.compareTo(a.$3));
+      case _UrutanBerkas.tanggalTerlama:
+        salinan.sort((a, b) => a.$3.compareTo(b.$3));
+      case _UrutanBerkas.ukuranTerbesar:
+        salinan.sort((a, b) => b.$2.compareTo(a.$2));
+      case _UrutanBerkas.ukuranTerkecil:
+        salinan.sort((a, b) => a.$2.compareTo(b.$2));
+    }
+    return salinan;
+  }
+
   Future<void> _konfirmasiHapus(File berkas) async {
     final setuju = await showDialog<bool>(
       context: context,
@@ -85,6 +110,30 @@ class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
       appBar: AppBar(
         title: const Text('Daftar Berkas'),
         actions: [
+          PopupMenuButton<_UrutanBerkas>(
+            icon: const Icon(Icons.sort),
+            tooltip: 'Urutkan berkas',
+            initialValue: _urutan,
+            onSelected: (pilihan) => setState(() => _urutan = pilihan),
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _UrutanBerkas.tanggalTerbaru,
+                child: Text('Tanggal terbaru'),
+              ),
+              PopupMenuItem(
+                value: _UrutanBerkas.tanggalTerlama,
+                child: Text('Tanggal terlama'),
+              ),
+              PopupMenuItem(
+                value: _UrutanBerkas.ukuranTerbesar,
+                child: Text('Ukuran terbesar'),
+              ),
+              PopupMenuItem(
+                value: _UrutanBerkas.ukuranTerkecil,
+                child: Text('Ukuran terkecil'),
+              ),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Segarkan',
@@ -136,15 +185,17 @@ class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
                   );
                 }
                 final query = _kataKunci.toLowerCase();
-                final terfilter = query.isEmpty
-                    ? daftar
-                    : daftar
-                          .where(
-                            (item) => namaBerkas(
-                              item.$1.path,
-                            ).toLowerCase().contains(query),
-                          )
-                          .toList();
+                final terfilter = _urutkanBerkas(
+                  query.isEmpty
+                      ? daftar
+                      : daftar
+                            .where(
+                              (item) => namaBerkas(
+                                item.$1.path,
+                              ).toLowerCase().contains(query),
+                            )
+                            .toList(),
+                );
                 if (terfilter.isEmpty) {
                   return const Center(
                     child: Text('Tidak ada berkas yang cocok.'),
