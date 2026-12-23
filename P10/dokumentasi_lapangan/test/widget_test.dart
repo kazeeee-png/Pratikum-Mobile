@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:dokumentasi_lapangan/main.dart';
 import 'package:dokumentasi_lapangan/models/foto_dokumentasi.dart';
 import 'package:dokumentasi_lapangan/providers/dokumentasi_provider.dart';
+import 'package:dokumentasi_lapangan/screens/daftar_berkas_screen.dart';
 import 'package:dokumentasi_lapangan/screens/detail_foto_screen.dart';
 import 'package:dokumentasi_lapangan/screens/galeri_screen.dart';
 import 'package:dokumentasi_lapangan/services/penyimpanan_service.dart';
@@ -29,11 +30,18 @@ class _FakePenyimpananService extends PenyimpananService {
 
 /// PenyimpananService in-memory untuk widget test tanpa I/O nyata di fake async.
 class _InMemoryPenyimpananService extends PenyimpananService {
+  _InMemoryPenyimpananService({this.berkasList = const []});
+
+  final List<File> berkasList;
+
   @override
   Future<List<FotoDokumentasi>> bacaCatatanJson() async => [];
 
   @override
   Future<void> simpanCatatanJson(List<FotoDokumentasi> daftar) async {}
+
+  @override
+  Future<List<File>> daftarBerkas() async => berkasList;
 }
 
 void main() {
@@ -195,4 +203,61 @@ void main() {
     expect(berhasil, isFalse);
     expect(provider.pesanError, contains('permanen'));
   });
+
+  testWidgets(
+    'DaftarBerkasScreen memfilter nama berkas secara real-time dan case-insensitive',
+    (tester) async {
+      final tempDir = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('dl_search_test_'),
+      );
+      final dirPath = tempDir!.path.replaceAll('\\', '/');
+      final fileA = File('$dirPath/foto_jembatan.jpg');
+      final fileB = File('$dirPath/catatan_dokumentasi.json');
+      await tester.runAsync(() async {
+        await fileA.writeAsBytes(List<int>.filled(50, 1));
+        await fileB.writeAsString('[]');
+      });
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        });
+      });
+
+      final provider = DokumentasiProvider(
+        penyimpananService: _InMemoryPenyimpananService(
+          berkasList: [fileA, fileB],
+        ),
+      );
+      addTearDown(provider.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(home: DaftarBerkasScreen()),
+        ),
+      );
+      for (
+        var i = 0;
+        i < 20 && find.text(namaBerkas(fileA.path)).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
+
+      expect(find.text(namaBerkas(fileA.path)), findsOneWidget);
+      expect(find.text(namaBerkas(fileB.path)), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'JEMBATAN');
+      await tester.pump();
+      expect(find.text(namaBerkas(fileA.path)), findsOneWidget);
+      expect(find.text(namaBerkas(fileB.path)), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'tidakada');
+      await tester.pump();
+      expect(find.text('Tidak ada berkas yang cocok.'), findsOneWidget);
+    },
+  );
 }
