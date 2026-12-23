@@ -12,8 +12,11 @@ class GaleriScreen extends StatelessWidget {
     final provider = context.read<DokumentasiProvider>();
     final berhasil = await provider.ambilDanSimpanFoto(dariKamera: dariKamera);
     if (!context.mounted) return;
+    final info = provider.infoKompresi;
     final pesan = berhasil
-        ? 'Foto tersimpan permanen.'
+        ? (info != null
+              ? 'Foto tersimpan permanen. $info'
+              : 'Foto tersimpan permanen.')
         : (provider.pesanError ?? 'Pengambilan foto dibatalkan.');
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
   }

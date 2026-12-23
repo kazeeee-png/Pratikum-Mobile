@@ -319,4 +319,31 @@ void main() {
       );
     },
   );
+
+  test(
+    'tambahFotoDariCache mencatat informasi ukuran dan parameter kompresi',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('dl_comp_test_');
+      final cacheDir = await Directory.systemTemp.createTemp('dl_comp_src_');
+      addTearDown(() async {
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        if (await cacheDir.exists()) await cacheDir.delete(recursive: true);
+      });
+
+      final sumber = File('${cacheDir.path}/terkompresi.jpg');
+      await sumber.writeAsBytes(List<int>.filled(2048, 7));
+
+      final provider = DokumentasiProvider(
+        penyimpananService: _FakePenyimpananService(tempDir),
+      );
+      addTearDown(provider.dispose);
+
+      final berhasil = await provider.tambahFotoDariCache(sumber.path);
+      expect(berhasil, isTrue);
+      expect(provider.infoKompresi, isNotNull);
+      expect(provider.infoKompresi, contains('2.0 KB'));
+      expect(provider.infoKompresi, contains('1280px'));
+      expect(provider.infoKompresi, contains('75%'));
+    },
+  );
 }

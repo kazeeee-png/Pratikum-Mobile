@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/foto_dokumentasi.dart';
 import '../services/kamera_service.dart';
 import '../services/penyimpanan_service.dart';
+import '../utils/format_ukuran.dart';
 
 class DokumentasiProvider extends ChangeNotifier {
   DokumentasiProvider({
@@ -17,9 +18,11 @@ class DokumentasiProvider extends ChangeNotifier {
   final List<FotoDokumentasi> _daftarFoto = [];
   bool _isLoading = false;
   String? _pesanError;
+  String? _infoKompresi;
   List<FotoDokumentasi> get daftarFoto => List.unmodifiable(_daftarFoto);
   bool get isLoading => _isLoading;
   String? get pesanError => _pesanError;
+  String? get infoKompresi => _infoKompresi;
   void bersihkanError() {
     _pesanError = null;
     notifyListeners();
@@ -51,10 +54,17 @@ class DokumentasiProvider extends ChangeNotifier {
     try {
       final sekarang = DateTime.now();
       final id = sekarang.millisecondsSinceEpoch.toString();
+      final ukuranSumber = await _penyimpananService.ukuranBerkas(pathCache);
       final pathPermanen = await _penyimpananService.salinKePermanen(
         pathCache,
         id,
       );
+      final ukuranPermanen = await _penyimpananService.ukuranBerkas(
+        pathPermanen,
+      );
+      _infoKompresi =
+          'Sumber: ${formatUkuran(ukuranSumber)} → Tersimpan: ${formatUkuran(ukuranPermanen)} '
+          '(max ${KameraService.lebarMaksimum.toInt()}px, kualitas ${KameraService.kualitasGambar}%)';
       final foto = FotoDokumentasi(
         id: id,
         pathFoto: pathCache,

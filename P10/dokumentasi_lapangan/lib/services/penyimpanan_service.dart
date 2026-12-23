@@ -36,6 +36,13 @@ class PenyimpananService {
     return path.substring(titik).toLowerCase();
   }
 
+  /// Mengembalikan ukuran berkas dalam byte, atau 0 bila berkas tidak ada.
+  Future<int> ukuranBerkas(String path) async {
+    final berkas = File(path);
+    if (!await berkas.exists()) return 0;
+    return berkas.length();
+  }
+
   /// Menyalin foto dari cache ke penyimpanan permanen.
   /// Mengembalikan path permanen berkas hasil salinan.
   Future<String> salinKePermanen(String pathSumber, String id) async {
