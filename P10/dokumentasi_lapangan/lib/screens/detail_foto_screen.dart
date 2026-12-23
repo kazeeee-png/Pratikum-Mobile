@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/foto_dokumentasi.dart';
+import '../providers/dokumentasi_provider.dart';
 import '../utils/format_ukuran.dart';
 
 class DetailFotoScreen extends StatelessWidget {
@@ -13,11 +15,30 @@ class DetailFotoScreen extends StatelessWidget {
     required this.foto,
     required this.pathFoto,
   });
+  Future<void> _eksporKeGaleri(BuildContext context) async {
+    final provider = context.read<DokumentasiProvider>();
+    final berhasil = await provider.eksporKeGaleriPublik(foto);
+    if (!context.mounted) return;
+    final pesan = berhasil
+        ? 'Foto berhasil diekspor ke galeri publik.'
+        : (provider.pesanError ?? 'Gagal mengekspor foto.');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final berkas = File(pathFoto);
     return Scaffold(
-      appBar: AppBar(title: Text(foto.judul)),
+      appBar: AppBar(
+        title: Text(foto.judul),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.save_alt),
+            tooltip: 'Ekspor ke Galeri',
+            onPressed: () => _eksporKeGaleri(context),
+          ),
+        ],
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

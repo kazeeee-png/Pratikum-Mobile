@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'dart:convert';
-
 import '../models/foto_dokumentasi.dart';
+import '../utils/izin_perangkat.dart';
 
 class PenyimpananService {
   static const String namaFolder = 'dokumentasi_lapangan';
@@ -108,5 +109,35 @@ class PenyimpananService {
     } on FormatException {
       return [];
     }
+  }
+
+  /// Mengekspor foto dari penyimpanan permanen ke galeri publik perangkat.
+  ///
+  /// Menggunakan [Permission.photos] (READ_MEDIA_IMAGES pada Android 13+)
+  /// tanpa meminta WRITE_EXTERNAL_STORAGE.
+  Future<void> eksporKeGaleriPublik(String pathPermanen) async {
+    final dir = await direktoriPermanen();
+    if (!pathPermanen.startsWith('${dir.path}/')) {
+      throw ArgumentError(
+        'Sumber ekspor harus berasal dari penyimpanan permanen aplikasi.',
+      );
+    }
+    final berkas = File(pathPermanen);
+    if (!await berkas.exists()) {
+      throw FileSystemException(
+        'Berkas permanen tidak ditemukan.',
+        pathPermanen,
+      );
+    }
+    final statusIzin = await mintaIzinGaleri();
+    if (statusIzin == StatusIzin.ditolakPermanen) {
+      throw StateError(
+        'Izin galeri ditolak permanen. Buka Pengaturan untuk mengaktifkannya.',
+      );
+    }
+    if (statusIzin != StatusIzin.diizinkan) {
+      throw StateError('Izin akses galeri diperlukan untuk mengekspor foto.');
+    }
+    await Gal.putImage(pathPermanen, album: 'Dokumentasi Lapangan');
   }
 }

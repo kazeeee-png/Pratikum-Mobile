@@ -176,5 +176,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byTooltip('Ekspor ke Galeri'), findsOneWidget);
+  });
+
+  test('eksporKeGaleriPublik menolak foto tanpa pathPermanen', () async {
+    final provider = DokumentasiProvider(
+      penyimpananService: _InMemoryPenyimpananService(),
+    );
+    addTearDown(provider.dispose);
+
+    final fotoCache = FotoDokumentasi(
+      id: '1',
+      pathFoto: '/cache/foto.jpg',
+      judul: 'Cache Only',
+      waktuAmbil: DateTime(2026, 12, 24),
+    );
+    final berhasil = await provider.eksporKeGaleriPublik(fotoCache);
+    expect(berhasil, isFalse);
+    expect(provider.pesanError, contains('permanen'));
   });
 }
