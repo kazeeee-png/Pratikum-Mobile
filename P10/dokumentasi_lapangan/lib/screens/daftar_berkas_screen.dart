@@ -77,6 +77,51 @@ class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
     return salinan;
   }
 
+  Future<void> _backupCatatan() async {
+    final provider = context.read<DokumentasiProvider>();
+    final path = await provider.backupCatatanJson();
+    if (!mounted) return;
+    final pesan = path != null
+        ? 'Backup tersimpan: ${namaBerkas(path)}'
+        : (provider.pesanError ?? 'Gagal membuat backup catatan.');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+    if (path != null) _segarkan();
+  }
+
+  Future<void> _restoreCatatan() async {
+    final provider = context.read<DokumentasiProvider>();
+    final daftarBackup = await provider.daftarBackupJson();
+    if (!mounted) return;
+    if (daftarBackup.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Belum ada berkas backup catatan JSON.')),
+      );
+      return;
+    }
+    final terpilih = await showDialog<File>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Pilih Backup JSON'),
+        children: daftarBackup
+            .map(
+              (file) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, file),
+                child: Text(namaBerkas(file.path)),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (terpilih == null || !mounted) return;
+    final berhasil = await provider.pulihkanCatatanJson(terpilih.path);
+    if (!mounted) return;
+    final pesan = berhasil
+        ? 'Catatan berhasil dipulihkan dari ${namaBerkas(terpilih.path)}.'
+        : (provider.pesanError ?? 'Gagal memulihkan catatan.');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+    if (berhasil) _segarkan();
+  }
+
   Future<void> _konfirmasiHapus(File berkas) async {
     final setuju = await showDialog<bool>(
       context: context,
@@ -133,6 +178,16 @@ class _DaftarBerkasScreenState extends State<DaftarBerkasScreen> {
                 child: Text('Ukuran terkecil'),
               ),
             ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.backup),
+            tooltip: 'Backup JSON',
+            onPressed: _backupCatatan,
+          ),
+          IconButton(
+            icon: const Icon(Icons.restore),
+            tooltip: 'Restore JSON',
+            onPressed: _restoreCatatan,
           ),
           IconButton(
             icon: const Icon(Icons.refresh),

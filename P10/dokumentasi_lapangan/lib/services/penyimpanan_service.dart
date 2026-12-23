@@ -118,6 +118,49 @@ class PenyimpananService {
     }
   }
 
+  /// Menyalin catatan_dokumentasi.json ke berkas backup bertanggal.
+  /// Mengembalikan path berkas backup yang dibuat.
+  Future<String> backupCatatanJson() async {
+    final catatan = await _berkasCatatan();
+    if (!await catatan.exists()) {
+      throw FileSystemException(
+        'Catatan JSON belum tersedia untuk di-backup.',
+        catatan.path,
+      );
+    }
+    final dir = await direktoriPermanen();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final tujuan = File('${dir.path}/catatan_backup_$timestamp.json');
+    final hasil = await catatan.copy(tujuan.path);
+    return hasil.path;
+  }
+
+  /// Mendaftar seluruh berkas backup catatan JSON, terbaru lebih dulu.
+  Future<List<File>> daftarBackupJson() async {
+    final semua = await daftarBerkas();
+    return semua.where((f) {
+      final nama = f.path.split(RegExp(r'[/\\]')).last;
+      return nama.startsWith('catatan_backup_') && nama.endsWith('.json');
+    }).toList();
+  }
+
+  /// Memulihkan catatan_dokumentasi.json dari berkas backup terpilih.
+  Future<void> pulihkanCatatanJson(String pathBackup) async {
+    final dir = await direktoriPermanen();
+    if (!pathBackup.startsWith('${dir.path}/') &&
+        !pathBackup.startsWith('${dir.path}\\')) {
+      throw ArgumentError(
+        'Berkas backup harus berasal dari direktori permanen aplikasi.',
+      );
+    }
+    final sumber = File(pathBackup);
+    if (!await sumber.exists()) {
+      throw FileSystemException('Berkas backup tidak ditemukan.', pathBackup);
+    }
+    final tujuan = await _berkasCatatan();
+    await sumber.copy(tujuan.path);
+  }
+
   /// Mengekspor foto dari penyimpanan permanen ke galeri publik perangkat.
   ///
   /// Menggunakan [Permission.photos] (READ_MEDIA_IMAGES pada Android 13+)

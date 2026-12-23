@@ -346,4 +346,48 @@ void main() {
       expect(provider.infoKompresi, contains('75%'));
     },
   );
+
+  test(
+    'backupCatatanJson dan pulihkanCatatanJson menyaring berkas foto yang hilang',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('dl_bkp_test_');
+      final cacheDir = await Directory.systemTemp.createTemp('dl_bkp_src_');
+      addTearDown(() async {
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        if (await cacheDir.exists()) await cacheDir.delete(recursive: true);
+      });
+
+      final service = _FakePenyimpananService(tempDir);
+      final provider = DokumentasiProvider(penyimpananService: service);
+      addTearDown(provider.dispose);
+
+      // Tambah 2 foto (simpan sumber berbeda agar id tidak bentrok).
+      final src1 = File('${cacheDir.path}/satu.jpg');
+      await src1.writeAsBytes(List<int>.filled(64, 1));
+      await provider.tambahFotoDariCache(src1.path, judul: 'Foto Satu');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final src2 = File('${cacheDir.path}/dua.jpg');
+      await src2.writeAsBytes(List<int>.filled(64, 2));
+      await provider.tambahFotoDariCache(src2.path, judul: 'Foto Dua');
+
+      // Buat backup JSON.
+      final pathBackup = await provider.backupCatatanJson();
+      expect(pathBackup, isNotNull);
+      expect(pathBackup!, contains('catatan_backup_'));
+      expect(await File(pathBackup).exists(), isTrue);
+
+      // Hapus fisik foto kedua (simulasi berkas hilang) lalu hapus catatan utama.
+      final fotoDuaPath = provider.daftarFoto.first.pathPermanen!;
+      await File(fotoDuaPath).delete();
+      await File(
+        '${tempDir.path}/${PenyimpananService.namaCatatan}',
+      ).writeAsString('[]');
+
+      // Pulihkan dari backup: hanya Foto Satu yang tersisa (Foto Dua disaring).
+      final berhasil = await provider.pulihkanCatatanJson(pathBackup);
+      expect(berhasil, isTrue);
+      expect(provider.daftarFoto.length, 1);
+      expect(provider.daftarFoto.single.judul, 'Foto Satu');
+    },
+  );
 }
